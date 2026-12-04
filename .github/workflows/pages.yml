@@ -9,7 +9,7 @@ on:
       - '.github/workflows/pages.yml'
   workflow_dispatch:
     inputs:
-      niftiview_ref: { description: 'niftiview-app tag or commit', default: 'a12d1278ee912caf326b6845a9bf2528cc9633f7' }
+      niftiview_ref: { description: 'niftiview-app tag or commit', default: '4392761766a51dfd2387d11ca54c79c4b4a27e59' }
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { repository: codingfisch/niftiview-app, ref: "${{ inputs.niftiview_ref || 'a12d1278ee912caf326b6845a9bf2528cc9633f7' }}", path: niftiview }
+        with: { repository: codingfisch/niftiview-app, ref: "${{ inputs.niftiview_ref || '4392761766a51dfd2387d11ca54c79c4b4a27e59' }}", path: niftiview }
       - uses: mlugg/setup-zig@v2
         with: { version: 0.17.1 }
       - uses: actions/setup-node@v7
