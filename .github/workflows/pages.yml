@@ -1,0 +1,43 @@
+# The niftiview web viewer (codingfisch/niftiview-app) with deepbet as its "Brain extraction" tool (web/site/tool.js),
+# plus the standalone page as simple.html. First set Settings > Pages > Source to GitHub Actions.
+name: pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+    inputs:
+      niftiview_ref: { description: 'niftiview-app tag or commit', default: 'a12d1278ee912caf326b6845a9bf2528cc9633f7' }
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: codingfisch/niftiview-app, ref: "${{ inputs.niftiview_ref || 'a12d1278ee912caf326b6845a9bf2528cc9633f7' }}", path: niftiview }
+      - uses: mlugg/setup-zig@v2
+        with: { version: 0.17.1 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: zig build wasm && node web/build.mjs --plugin ../web/site
+        working-directory: niftiview
+      - run: cp web/site/index.html niftiview/zig-out/web/simple.html
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: niftiview/zig-out/web }
+      - id: deployment
+        uses: actions/deploy-pages@v5

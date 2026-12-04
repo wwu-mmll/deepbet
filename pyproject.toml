@@ -12,6 +12,7 @@ classifiers = [
     'Intended Audience :: Science/Research'
 ]
 include = ['data/models/*', 'data/icon.png']
+exclude = ['web']
 
 
 [tool.poetry.dependencies]
@@ -33,3 +34,7 @@ deepbet-gui = 'deepbet.ui.gui:run_gui'
 [build-system]
 requires = ['poetry-core']
 build-backend = 'poetry.core.masonry.api'
+
+
+[tool.pytest.ini_options]
+testpaths = ['test']

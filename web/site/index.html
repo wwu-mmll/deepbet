@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>deepbet in the browser</title>
+<script src="coi-worker.js"></script>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--bd:#bbb;--acc:#2a6df4}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--mut:#999;--bd:#555;--acc:#6b9bff}}
+body{background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;max-width:640px;margin:2rem auto;
+  padding:0 16px}
+#drop{border:2px dashed var(--bd);border-radius:12px;padding:3rem 1rem;text-align:center;cursor:pointer}
+#drop.over{border-color:var(--acc)} #drop a{color:var(--acc)}
+#backend{display:inline-block;font-size:13px;border:1px solid var(--bd);border-radius:99px;padding:.1rem .7rem;
+  margin-top:1rem;color:var(--mut)}
+#log{color:var(--mut);font-size:14px;white-space:pre-line;margin-top:1rem}
+#results a{display:block;margin:.4rem 0;color:var(--acc)} #results b{font-size:1.2em}
+footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--bd);color:var(--mut);font-size:13px}
+footer a{color:var(--acc)}
+</style></head><body>
+<h1>deepbet in the browser</h1>
+<p>Skull-strip a T1w image locally. Nothing is uploaded. Formats: .nii/.nii.gz/.nii.zst, DICOM (a folder or its files),
+.hdr+.img (select both files). Results are NIfTI (.nii.gz).</p>
+<div id="drop" tabindex="0">Drop file(s) or a folder here, or click to choose files or a <a href="#" id="dir">folder</a>
+<input id="file" type="file" multiple hidden><input id="dir-input" type="file" webkitdirectory hidden></div>
+<p id="series-row" hidden><label>DICOM series <select id="series"></select></label>
+<button id="run" type="button">Run</button></p>
+<div id="backend" hidden></div>
+<div id="log">Loading models…</div><div id="results"></div>
+<script type="module">
+import {gzip, startWorker} from './formats.js';
+const $ = id => document.getElementById(id), log = t => $('log').textContent = t;
+let ready = false, busy = false;
+await window.coiReady;
+const {ready: loaded, job: send} = startWorker();
+loaded.then(d => {
+  $('backend').hidden = false;
+  $('backend').textContent = d.backend === 'GPU' ? 'WebGPU' : `CPU, ${d.threads} thread${d.threads > 1 ? 's' : ''}`;
+  window.ready = ready = true;
+  log('Ready.');
+}, e => log('Error: ' + e.message));
+let urls = [];
+async function open(files) {
+  files = Array.from(files);
+  if (!ready || busy || !files.length) return;
+  busy = true; $('results').replaceChildren(); $('series-row').hidden = true;
+  urls.forEach(URL.revokeObjectURL); urls = [];
+  try {
+    log('Reading…');
+    const inputs = await Promise.all(files.map(async f => ({name: f.name, data: await f.arrayBuffer()})));
+    const {series, pick} = await send({scan: inputs});
+    if (series.length > 1) {
+      const sel = $('series');
+      const mm = s => s.spacing.map(v => v.toFixed(1)).join('x');
+      const vols = s => s.nVolumes > 1 ? `, ${s.nVolumes} volumes` : '';
+      const label = s => `#${s.seriesNumber} ${s.name || 'series'} (${s.shape.join('x')}, ${mm(s)} mm${vols(s)})`;
+      sel.replaceChildren(...series.map((s, i) => new Option(label(s), i, i === pick, i === pick)));
+      $('series-row').hidden = false;
+      log('Choose the T1w series and press Run.');
+      $('run').onclick = () => { $('series-row').hidden = true; run(files, inputs, series[sel.value]); };
+      busy = false;
+      return;
+    }
+    await run(files, inputs, series[0]);
+  } catch (e) { log('Error: ' + e.message); busy = false; }
+}
+async function run(files, inputs, series) {
+  busy = true;
+  try {
+    log('Running…');
+    const t0 = performance.now();
+    const r = await send({files: inputs, opts: {series: series?.seriesNumber}});
+    const base = series ? (series.name || 'series').replace(/[^\w.+-]+/g, '_') + '_' + series.seriesNumber :
+      files[0].name.replace(/(\.(nii|gz|zst|hdr|img))+$/i, '');
+    log(`Done in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    $('results').insertAdjacentHTML('beforeend', `<p><b>TIV: ${r.tiv.toFixed(1)} mL</b></p>`);
+    for (const [n, d] of [['brain', r.brainNii], ['mask', r.maskNii]]) {
+      const slot = document.createElement('a');
+      slot.textContent = `Compressing ${base}_${n}.nii.gz…`;
+      $('results').append(slot);
+      gzip(d).then(z => {
+        slot.download = `${base}_${n}.nii.gz`; slot.href = URL.createObjectURL(new Blob([z])); urls.push(slot.href);
+        slot.textContent = `Download ${base}_${n}.nii.gz (${(z.length / 1e6).toFixed(1)} MB)`;
+      });
+    }
+  } catch (e) { log('Error: ' + e.message); } finally { busy = false; }
+}
+async function droppedFiles(dt) {
+  const walk = async entry => {
+    if (entry.isFile) return [await new Promise((res, rej) => entry.file(res, rej))];
+    const rd = entry.createReader(), all = [];
+    for (let batch; (batch = await new Promise((res, rej) => rd.readEntries(res, rej))).length;) all.push(...batch);
+    return (await Promise.all(all.map(walk))).flat();
+  };
+  const entries = Array.from(dt.items || [], it => it.webkitGetAsEntry?.()).filter(Boolean);
+  return entries.length ? (await Promise.all(entries.map(walk))).flat() : Array.from(dt.files);
+}
+const drop = $('drop'), over = on => e => { e.preventDefault(); drop.classList.toggle('over', on); };
+drop.onclick = () => $('file').click();
+$('file').onchange = e => open(e.target.files);
+drop.ondragover = over(true); drop.ondragleave = over(false);
+$('dir').onclick = e => { e.preventDefault(); e.stopPropagation(); $('dir-input').click(); };
+$('dir-input').onchange = e => open(e.target.files);
+drop.ondrop = async e => { over(false)(e); open(await droppedFiles(e.dataTransfer)); };
+</script>
+<footer>
+<p>This page runs <a href="https://github.com/wwu-mmll/deepbet">deepbet</a> (MIT license) in your browser; the networks are exported with <a href="https://github.com/tinygrad/tinygrad">tinygrad</a> (MIT). If you use it, please cite: Fisch L. et al., <i>deepbet: Fast brain extraction of T1-weighted MRI using Convolutional Neural Networks</i>, Computers in Biology and Medicine (2024).</p>
+<p>For research use only, not a medical device. Check the masks before using them. Your images stay on your computer: nothing is uploaded.</p>
+</footer></body></html>

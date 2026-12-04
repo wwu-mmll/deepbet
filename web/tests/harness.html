@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<body>
+  <script type="module">
+    import {bet} from '../site/pipeline.js';
+    import {loadNets} from '../site/nets.js';
+    import {gzip} from '../site/formats.js';
+
+    const MODELS = '../site/models/';
+    const b64 = u8 => {
+      let s = '';
+      for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
+      return btoa(s);
+    };
+    const load = (dir, names) =>
+      Promise.all(names.map(async name => ({name, data: await (await fetch(`${dir}/${name}`)).arrayBuffer()})));
+
+    if (location.search.includes('cpu')) Object.defineProperty(navigator, 'gpu', {value: undefined});
+    const {nets} = await loadNets(MODELS, console.log);
+
+    window.bet = async (dir, names, opts = {}) => {
+      const files = await load(dir, names);
+      try {
+        const r = await bet(files, nets, opts);
+        return {ok: true, tiv: r.tiv, brain: b64(await gzip(r.brainNii)), mask: b64(await gzip(r.maskNii))};
+      } catch (e) {
+        return {ok: false, err: String(e.stack || e)};
+      }
+    };
+    window.ready = true;
+  </script>
+</body>

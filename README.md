@@ -7,6 +7,9 @@ This is the official implementation of the [deepbet paper](https://www.sciencedi
 deepbet is a neural network based tool, which achieves state-of-the-art results for brain extraction of T1w MR images 
 of healthy adults, while taking ~1 second per image.
 
+## Web version
+You can run deepbet directly in your browser at **[wwu-mmll.github.io/deepbet](https://wwu-mmll.github.io/deepbet/)** — processing runs locally via WebGPU/WASM and nothing is uploaded. See [web/README.md](web/README.md) for local usage, building, and tests.
+
 ## Usage
 After installation, there are three ways to use deepbet
 1. ```deepbet-gui``` runs the **Graphical User Interface (GUI)**
