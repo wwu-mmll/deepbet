@@ -108,7 +108,13 @@ export function startWorker() {
       if (p) d.error ? p.rej(new Error(d.error)) : p.res(d);
       else if (d.error) rej(new Error(d.error));
     };
-    worker.onerror = e => { const err = new Error(e.message || 'worker failed'); pending?.rej(err); rej(err); };
+    const fail = e => {
+      const p = pending; pending = null;
+      const err = new Error(e?.message || 'worker failed');
+      p?.rej(err); rej(err);
+    };
+    worker.onerror = fail;
+    worker.onmessageerror = fail;
   });
   const job = msg => new Promise((res, rej) => { pending = {res, rej}; worker.postMessage(msg); });
   return {worker, ready, job};
